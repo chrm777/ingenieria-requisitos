@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SIGA — Sistema de Inventario</title>
+  <style>
+    :root {
+      --bg: #f8fafc; --surface: #ffffff; --text: #0f172a; --muted: #64748b;
+      --border: #e2e8f0; --primary: #2563eb; --primary-hover: #1d4ed8;
+      --success: #16a34a; --danger: #dc2626; --danger-bg: #fef2f2;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--text); line-height: 1.5; }
+    .hidden { display: none !important; }
+    button { cursor: pointer; border: 1px solid transparent; border-radius: 8px; font-size: 0.875rem; font-weight: 600; padding: 0.5rem 1rem; }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn-primary { background: var(--primary); color: #fff; }
+    .btn-primary:hover:not(:disabled) { background: var(--primary-hover); }
+    .btn-success { background: var(--success); color: #fff; }
+    .btn-outline { background: #fff; color: var(--text); border-color: var(--border); }
+    .btn-danger { background: var(--danger); color: #fff; }
+    .btn-sm { padding: 0.35rem 0.7rem; font-size: 0.8rem; }
+    input, select { padding: 0.5rem 0.75rem; border: 1px solid var(--border); border-radius: 8px; font-size: 0.9rem; background: #fff; }
+    .login-wrap { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 1.5rem; background: #0f172a; }
+    .login-card { background: #fff; width: 100%; max-width: 460px; border-radius: 12px; padding: 2rem; }
+    .field { margin-bottom: 1rem; }
+    .field label { display: block; font-size: 0.85rem; font-weight: 600; margin-bottom: 0.35rem; }
+    .field input { width: 100%; }
+    .demo-list { margin-top: 1.5rem; padding-top: 1.25rem; border-top: 1px solid var(--border); display: grid; gap: 0.5rem; }
+    .demo-row { display: flex; align-items: center; justify-content: space-between; padding: 0.6rem 0.75rem; border: 1px solid var(--border); border-radius: 8px; font-size: 0.84rem; }
+    .topbar { background: #0f172a; color: #fff; padding: 0.9rem 1.5rem; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 1rem; }
+    .nav { background: #fff; border-bottom: 1px solid var(--border); padding: 0 1.5rem; display: flex; gap: 0.5rem; overflow-x: auto; }
+    .nav button { background: transparent; color: var(--muted); border-radius: 0; padding: 0.85rem 1rem; border-bottom: 2px solid transparent; }
+    .nav button.active { color: var(--primary); border-bottom-color: var(--primary); }
+    .container { max-width: 1220px; margin: 1.5rem auto; padding: 0 1.25rem; }
+    .card { background: #fff; border: 1px solid var(--border); border-radius: 10px; padding: 1.25rem; margin-bottom: 1.25rem; }
+    .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 1rem; margin-bottom: 1.25rem; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
+    th, td { padding: 0.7rem 0.8rem; text-align: left; border-bottom: 1px solid var(--border); }
+    th { font-size: 0.78rem; color: var(--muted); text-transform: uppercase; background: #f8fafc; }
+    tr.low-stock td { background: var(--danger-bg); color: #991b1b; }
+    .pos-grid { display: grid; grid-template-columns: 1.6fr 1fr; gap: 1.25rem; }
+    @media (max-width: 900px) { .pos-grid { grid-template-columns: 1fr; } }
+    .err { color: var(--danger); font-size: 0.8rem; font-weight: 600; margin-top: 0.25rem; }
+    .toast { position: fixed; bottom: 1.25rem; right: 1.25rem; padding: 0.8rem 1.1rem; border-radius: 8px; color: #fff; font-weight: 600; font-size: 0.88rem; z-index: 99; }
+    .toast-ok { background: #15803d; }
+    .toast-err { background: #b91c1c; }
+  </style>
+</head>
+<body>
+  <div id="login-view" class="login-wrap">
+    <div class="login-card">
+      <h1 style="font-size:1.4rem; margin-bottom:0.25rem;">SIGA Inventario</h1>
+      <p style="color:var(--muted); font-size:0.9rem; margin-bottom:1.25rem;">Inicia sesión según tu rol operativo</p>
+      <div id="login-err" class="err hidden" style="margin-bottom:0.75rem;"></div>
+      <form id="login-form">
+        <div class="field"><label>Usuario</label><input id="u" required /></div>
+        <div class="field"><label>Contraseña</label><input id="p" type="password" required /></div>
+        <button type="submit" class="btn-primary" style="width:100%;">Ingresar</button>
+      </form>
+      <div class="demo-list" id="demo-list"></div>
+    </div>
+  </div>
+
+  <div id="app-view" class="hidden">
+    <header class="topbar">
+      <div><strong>SIGA</strong> <span id="role-info" style="color:#94a3b8; font-size:0.85rem; margin-left:0.5rem;"></span></div>
+      <div style="display:flex; gap:0.6rem; align-items:center;">
+        <span id="user-name" style="font-size:0.88rem;"></span>
+        <button id="btn-reset" class="btn-outline btn-sm hidden" onclick="resetState()">Restaurar datos</button>
+        <button class="btn-danger btn-sm" onclick="logout()">Cerrar sesión</button>
+      </div>
+    </header>
+    <nav id="nav" class="nav"></nav>
+    <main class="container" id="main"></main>
+  </div>
+  <div id="toasts"></div>
+
+  <script>
+    const BOOT = {"users":[{"username":"admin","password":"admin123","name":"Carolina Méndez","role":"admin","roleLabel":"Administrador"},{"username":"bodega","password":"bodega123","name":"Roberto Soto","role":"bodega","roleLabel":"Jefe de Bodega"},{"username":"cajero","password":"cajero123","name":"Camila Rojas","role":"cajero","roleLabel":"Cajero"}],"branches":[{"id":"suc-centro","name":"Sucursal Centro","city":"Santiago Centro"},{"id":"suc-norte","name":"Sucursal Norte","city":"Antofagasta"},{"id":"suc-sur","name":"Sucursal Sur","city":"Concepción"}],"products":[{"id":"p01","sku":"TEC-001","name":"Notebook Pro 14\"","category":"Computación","price":699990},{"id":"p02","sku":"TEC-002","name":"Monitor 27\" IPS Full HD","category":"Monitores","price":189990},{"id":"p03","sku":"PER-001","name":"Mouse Inalámbrico Ergonómico","category":"Periféricos","price":24990},{"id":"p04","sku":"PER-002","name":"Teclado Mecánico RGB","category":"Periféricos","price":54990},{"id":"p05","sku":"AUD-001","name":"Audífonos Bluetooth ANC","category":"Audio","price":79990},{"id":"p06","sku":"ALM-001","name":"Disco SSD NVMe 1TB","category":"Almacenamiento","price":68990},{"id":"p07","sku":"ACC-001","name":"Webcam Full HD 1080p","category":"Accesorios","price":39990},{"id":"p08","sku":"ACC-002","name":"Hub USB-C 7 en 1","category":"Accesorios","price":32990},{"id":"p09","sku":"MOB-001","name":"Silla Ergonómica Oficina","category":"Mobiliario","price":149990},{"id":"p10","sku":"CAB-001","name":"Cable HDMI 2.1 (2m)","category":"Cables","price":12990}],"initialState":{"inventory":{"suc-centro":{"p01":{"stock":8,"minLevel":5},"p02":{"stock":3,"minLevel":5},"p03":{"stock":22,"minLevel":10},"p04":{"stock":4,"minLevel":6},"p05":{"stock":14,"minLevel":8},"p06":{"stock":18,"minLevel":10},"p07":{"stock":9,"minLevel":5},"p08":{"stock":2,"minLevel":6},"p09":{"stock":6,"minLevel":4},"p10":{"stock":35,"minLevel":15}},"suc-norte":{"p01":{"stock":2,"minLevel":4},"p02":{"stock":10,"minLevel":5},"p03":{"stock":16,"minLevel":10},"p04":{"stock":11,"minLevel":6},"p05":{"stock":3,"minLevel":7},"p06":{"stock":15,"minLevel":8},"p07":{"stock":7,"minLevel":5},"p08":{"stock":12,"minLevel":6},"p09":{"stock":1,"minLevel":3},"p10":{"stock":28,"minLevel":12}},"suc-sur":{"p01":{"stock":6,"minLevel":4},"p02":{"stock":7,"minLevel":5},"p03":{"stock":5,"minLevel":10},"p04":{"stock":9,"minLevel":5},"p05":{"stock":12,"minLevel":6},"p06":{"stock":4,"minLevel":8},"p07":{"stock":11,"minLevel":5},"p08":{"stock":9,"minLevel":5},"p09":{"stock":5,"minLevel":3},"p10":{"stock":8,"minLevel":15}}},"sales":[{"id":"VTA-1001","date":"2026-11-30T20:26:50.678Z","branchId":"suc-centro","sellerName":"Camila Rojas","items":[{"productId":"p03","sku":"PER-001","name":"Mouse Inalámbrico Ergonómico","qty":2,"price":24990},{"productId":"p10","sku":"CAB-001","name":"Cable HDMI 2.1 (2m)","qty":1,"price":12990}],"total":62970}],"nextSaleSeq":1002}};
+    const STORAGE_KEY = "siga_standalone_v1";
+    const PERMS = { admin: ["dashboard", "ventas", "stock", "historial"], bodega: ["stock"], cajero: ["ventas"] };
+    const LABELS = { dashboard: "Resumen General", ventas: "Punto de Venta", stock: "Stock y Niveles Mínimos", historial: "Historial" };
+    let state = (() => {
+      try { const raw = localStorage.getItem(STORAGE_KEY); return raw ? JSON.parse(raw) : structuredClone(BOOT.initialState); }
+      catch { return structuredClone(BOOT.initialState); }
+    })();
+    let user = null, tab = null, posBranch = BOOT.branches[0].id, posSearch = "", cart = [], stockBranch = "ALL", stockSearch = "", onlyLow = false, stockErr = {};
+
+    const save = () => localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    const clp = (n) => new Intl.NumberFormat("es-CL", { style: "currency", currency: "CLP", maximumFractionDigits: 0 }).format(n);
+    const branchName = (id) => (BOOT.branches.find(b => b.id === id) || {}).name || id;
+    const productById = (id) => BOOT.products.find(p => p.id === id);
+    const esc = (s) => String(s).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;");
+    const toast = (msg, ok = true) => {
+      const el = document.createElement("div");
+      el.className = "toast " + (ok ? "toast-ok" : "toast-err");
+      el.textContent = msg;
+      document.getElementById("toasts").appendChild(el);
+      setTimeout(() => el.remove(), 3000);
+    };
+
+    document.getElementById("demo-list").innerHTML = BOOT.users.map(u => `
+      <div class="demo-row">
+        <div><strong>${esc(u.roleLabel)}</strong><div style="color:var(--muted); font-size:0.78rem;">${esc(u.username)} / ${esc(u.password)}</div></div>
+        <button type="button" class="btn-outline btn-sm" onclick="quickLogin('${u.username}','${u.password}')">Usar</button>
+      </div>
+    `).join("") + '<button type="button" class="btn-outline btn-sm" onclick="resetState()">Restaurar datos de prueba</button>';
+
+    document.getElementById("login-form").onsubmit = (e) => {
+      e.preventDefault();
+      login(document.getElementById("u").value.trim().toLowerCase(), document.getElementById("p").value);
+    };
+    window.quickLogin = (u, p) => login(u, p);
+    function login(u, p) {
+      const found = BOOT.users.find(x => x.username === u && x.password === p);
+      const err = document.getElementById("login-err");
+      if (!found) { err.textContent = "Credenciales inválidas."; err.classList.remove("hidden"); return; }
+      err.classList.add("hidden");
+      user = found; tab = PERMS[user.role][0]; cart = []; stockErr = {};
+      document.getElementById("login-view").classList.add("hidden");
+      document.getElementById("app-view").classList.remove("hidden");
+      render();
+    }
+    window.logout = () => {
+      user = null; cart = [];
+      document.getElementById("app-view").classList.add("hidden");
+      document.getElementById("login-view").classList.remove("hidden");
+    };
+    window.resetState = () => {
+      state = structuredClone(BOOT.initialState); save(); cart = []; stockErr = {};
+      toast("Datos de prueba restaurados."); if (user) render();
+    };
+    window.setTab = (t) => { if (!PERMS[user.role].includes(t)) return; tab = t; render(); };
+
+    function render() {
+      document.getElementById("role-info").textContent = user.roleLabel;
+      document.getElementById("user-name").textContent = user.name;
+      document.getElementById("btn-reset").classList.toggle("hidden", user.role !== "admin");
+      document.getElementById("nav").innerHTML = PERMS[user.role].map(t =>
+        `<button class="${t === tab ? "active" : ""}" onclick="setTab('${t}')">${LABELS[t]}</button>`
+      ).join("");
+      const main = document.getElementById("main");
+      if (tab === "dashboard") main.innerHTML = renderDashboard();
+      if (tab === "ventas") main.innerHTML = renderPOS();
+      if (tab === "stock") main.innerHTML = renderStock();
+      if (tab === "historial") main.innerHTML = renderHistory();
+    }
+
+    function renderDashboard() {
+      let units = 0, low = 0, val = 0;
+      const alerts = [];
+      for (const b of BOOT.branches) {
+        for (const p of BOOT.products) {
+          const r = state.inventory[b.id][p.id];
+          units += r.stock; val += r.stock * p.price;
+          if (r.stock < r.minLevel) { low++; alerts.push({ b: b.name, p, r }); }
+        }
+      }
+      return `
+        <div class="kpis">
+          <div class="card"><div style="color:var(--muted); font-size:0.8rem;">Unidades Totales</div><strong style="font-size:1.5rem;">${units}</strong></div>
+          <div class="card"><div style="color:var(--muted); font-size:0.8rem;">Bajo Nivel Mínimo</div><strong style="font-size:1.5rem; color:var(--danger);">${low}</strong></div>
+          <div class="card"><div style="color:var(--muted); font-size:0.8rem;">Valorización</div><strong style="font-size:1.5rem;">${clp(val)}</strong></div>
+          <div class="card"><div style="color:var(--muted); font-size:0.8rem;">Ventas</div><strong style="font-size:1.5rem;">${state.sales.length}</strong></div>
+        </div>
+        <div class="card">
+          <h2 style="font-size:1.05rem; margin-bottom:0.8rem;">Alertas de Stock Bajo Nivel Mínimo</h2>
+          ${alerts.length === 0 ? '<p>Sin alertas activas.</p>' : `<table><thead><tr><th>Sucursal</th><th>SKU</th><th>Producto</th><th>Stock</th><th>Mínimo</th></tr></thead><tbody>${alerts.map(a => `<tr class="low-stock"><td><strong>${esc(a.b)}</strong></td><td>${esc(a.p.sku)}</td><td>${esc(a.p.name)}</td><td><strong>${a.r.stock}</strong></td><td>${a.r.minLevel}</td></tr>`).join("")}</tbody></table>`}
+        </div>`;
+    }
+
+    window.changePosBranch = (v) => { posBranch = v; cart = []; render(); };
+    window.addCart = (pid) => {
+      const qty = parseInt(document.getElementById("q-" + pid).value, 10);
+      const stock = state.inventory[posBranch][pid].stock;
+      const item = cart.find(c => c.productId === pid);
+      if (!Number.isInteger(qty) || qty <= 0) return toast("Cantidad inválida", false);
+      if ((item ? item.qty : 0) + qty > stock) return toast("Stock insuficiente", false);
+      if (item) item.qty += qty; else cart.push({ productId: pid, qty });
+      render();
+    };
+    window.setCartQty = (pid, q) => {
+      const stock = state.inventory[posBranch][pid].stock;
+      if (!Number.isInteger(q) || q <= 0) { cart = cart.filter(c => c.productId !== pid); return render(); }
+      if (q > stock) return toast("Supera stock disponible (" + stock + ")", false);
+      const item = cart.find(c => c.productId === pid); if (item) item.qty = q; render();
+    };
+    window.completeSale = () => {
+      const inv = state.inventory[posBranch];
+      for (const c of cart) if (inv[c.productId].stock - c.qty < 0) return toast("Stock no puede ser negativo", false);
+      let total = 0, lowTriggered = false;
+      const items = cart.map(c => {
+        const p = productById(c.productId); inv[c.productId].stock -= c.qty;
+        if (inv[c.productId].stock < inv[c.productId].minLevel) lowTriggered = true;
+        total += p.price * c.qty;
+        return { productId: p.id, sku: p.sku, name: p.name, qty: c.qty, price: p.price };
+      });
+      state.sales.unshift({ id: "VTA-" + state.nextSaleSeq++, date: new Date().toISOString(), branchId: posBranch, sellerName: user.name, items, total });
+      save(); cart = []; toast("Venta registrada: " + clp(total));
+      if (lowTriggered) setTimeout(() => toast("Producto bajo nivel mínimo", false), 350);
+      render();
+    };
+
+    function renderPOS() {
+      const inv = state.inventory[posBranch];
+      const prods = BOOT.products.filter(p => (p.name + p.sku).toLowerCase().includes(posSearch.toLowerCase()));
+      const total = cart.reduce((s, c) => s + productById(c.productId).price * c.qty, 0);
+      return `<div class="card">
+        <div style="display:flex; justify-content:space-between; flex-wrap:wrap; gap:0.75rem; margin-bottom:1rem;">
+          <h2 style="font-size:1.1rem;">Punto de Venta — ${esc(branchName(posBranch))}</h2>
+          <select onchange="changePosBranch(this.value)">${BOOT.branches.map(b => `<option value="${b.id}" ${b.id===posBranch?"selected":""}>${esc(b.name)}</option>`).join("")}</select>
+        </div>
+        <div class="pos-grid">
+          <div>
+            <input style="width:100%; margin-bottom:0.75rem;" placeholder="Buscar producto o SKU..." value="${esc(posSearch)}" oninput="posSearch=this.value; render();" />
+            <table><thead><tr><th>Producto</th><th>Precio</th><th>Stock</th><th>Cant.</th><th></th></tr></thead><tbody>
+              ${prods.map(p => {
+                const r = inv[p.id], res = (cart.find(c=>c.productId===p.id)||{}).qty || 0, rem = r.stock - res, isLow = r.stock < r.minLevel;
+                return `<tr class="${isLow?"low-stock":""}"><td><strong>${esc(p.name)}</strong><div style="font-size:0.76rem; color:var(--muted);">${esc(p.sku)}</div></td><td>${clp(p.price)}</td><td><strong>${r.stock}</strong></td><td><input id="q-${p.id}" type="number" min="1" max="${Math.max(1,rem)}" value="1" style="width:65px;" ${rem<=0?"disabled":""} /></td><td><button class="btn-primary btn-sm" onclick="addCart('${p.id}')" ${rem<=0?"disabled":""}>Agregar</button></td></tr>`;
+              }).join("")}
+            </tbody></table>
+          </div>
+          <div class="card" style="margin:0; background:#f8fafc;">
+            <h3 style="margin-bottom:0.75rem;">Carrito</h3>
+            ${cart.length === 0 ? '<p style="color:var(--muted);">Agrega productos para vender.</p>' : cart.map(c => {
+              const p = productById(c.productId);
+              return `<div style="display:flex; justify-content:space-between; align-items:center; padding:0.5rem 0; border-bottom:1px solid var(--border);"><div><strong>${esc(p.name)}</strong><div style="font-size:0.78rem;">${clp(p.price)}</div></div><div style="display:flex; gap:0.3rem;"><button class="btn-outline btn-sm" onclick="setCartQty('${c.productId}',${c.qty-1})">-</button><span style="padding:0.25rem 0.5rem;">${c.qty}</span><button class="btn-outline btn-sm" onclick="setCartQty('${c.productId}',${c.qty+1})">+</button></div></div>`;
+            }).join("") + `<div style="display:flex; justify-content:space-between; font-weight:700; margin:1rem 0;"><span>Total</span><span>${clp(total)}</span></div><button class="btn-success" style="width:100%;" onclick="completeSale()">Registrar Venta</button>`}
+          </div>
+        </div>
+      </div>`;
+    }
+
+    window.saveMin = (bId, pId) => {
+      const raw = document.getElementById("m-" + bId + "-" + pId).value.trim();
+      const val = Number(raw);
+      const key = bId + "|" + pId;
+      if (!raw || !Number.isFinite(val) || val <= 0 || !Number.isInteger(val)) {
+        stockErr[key] = "Debe ser un número positivo mayor a 0.";
+        toast("Nivel mínimo inválido", false);
+        return render();
+      }
+      delete stockErr[key];
+      state.inventory[bId][pId].minLevel = val;
+      save(); toast("Nivel mínimo actualizado"); render();
+    };
+
+    function renderStock() {
+      const bIds = stockBranch === "ALL" ? BOOT.branches.map(b => b.id) : [stockBranch];
+      const rows = [];
+      for (const bId of bIds) {
+        for (const p of BOOT.products) {
+          const r = state.inventory[bId][p.id], isLow = r.stock < r.minLevel;
+          if (!(p.name + p.sku).toLowerCase().includes(stockSearch.toLowerCase())) continue;
+          if (onlyLow && !isLow) continue;
+          rows.push({ bId, p, r, isLow });
+        }
+      }
+      return `<div class="card">
+        <div style="display:flex; gap:0.75rem; flex-wrap:wrap; margin-bottom:1rem; align-items:center;">
+          <select onchange="stockBranch=this.value; render();"><option value="ALL" ${stockBranch==="ALL"?"selected":""}>Todas las sucursales</option>${BOOT.branches.map(b=>`<option value="${b.id}" ${stockBranch===b.id?"selected":""}>${esc(b.name)}</option>`).join("")}</select>
+          <input style="flex:1; min-width:200px;" placeholder="Buscar..." value="${esc(stockSearch)}" oninput="stockSearch=this.value; render();" />
+          <label style="font-size:0.85rem;"><input type="checkbox" ${onlyLow?"checked":""} onchange="onlyLow=this.checked; render();" /> Solo bajo mínimo</label>
+        </div>
+        <table><thead><tr><th>Sucursal</th><th>SKU</th><th>Producto</th><th>Stock</th><th>Estado</th><th>Nivel Mínimo</th></tr></thead><tbody>
+          ${rows.map(x => {
+            const key = x.bId + "|" + x.p.id;
+            return `<tr class="${x.isLow?"low-stock":""}"><td><strong>${esc(branchName(x.bId))}</strong></td><td>${esc(x.p.sku)}</td><td>${esc(x.p.name)}</td><td><strong>${x.r.stock}</strong></td><td>${x.isLow?"Bajo mínimo":"Normal"}</td><td><div style="display:flex; gap:0.4rem;"><input id="m-${x.bId}-${x.p.id}" type="number" min="1" step="1" value="${x.r.minLevel}" style="width:80px;" /><button class="btn-primary btn-sm" onclick="saveMin('${x.bId}','${x.p.id}')">Guardar</button></div>${stockErr[key]?`<div class="err">${stockErr[key]}</div>`:""}</td></tr>`;
+          }).join("")}
+        </tbody></table>
+      </div>`;
+    }
+
+    function renderHistory() {
+      return `<div class="card">
+        <h2 style="font-size:1.1rem; margin-bottom:1rem;">Historial de Ventas</h2>
+        <table><thead><tr><th>ID</th><th>Fecha</th><th>Sucursal</th><th>Vendedor</th><th>Productos</th><th>Total</th></tr></thead><tbody>
+          ${state.sales.map(s => `<tr><td><strong>${esc(s.id)}</strong></td><td>${new Date(s.date).toLocaleString("es-CL")}</td><td>${esc(branchName(s.branchId))}</td><td>${esc(s.sellerName)}</td><td>${s.items.map(i=>i.qty+"x "+esc(i.name)).join("<br/>")}</td><td><strong>${clp(s.total)}</strong></td></tr>`).join("")}
+        </tbody></table>
+      </div>`;
+    }
+  </script>
+</body>
+</html>
