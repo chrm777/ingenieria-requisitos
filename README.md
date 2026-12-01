@@ -1,4 +1,4 @@
-# ingenieria-requisitos
+# Ingenieria-Requisitos
 Cristobal Aravena 
 Cristian Rojas
 
